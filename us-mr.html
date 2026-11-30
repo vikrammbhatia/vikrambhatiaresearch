@@ -64,12 +64,13 @@ body{background:#1c2333;color:var(--t1);font-family:'Inter','Segoe UI',sans-seri
 .sc-target{background:var(--green-bg);border:1px solid var(--green-bd);color:var(--green);}
 .sc-positives{font-size:11px;color:var(--t2);line-height:1.6;}
 .sc-score{font-size:20px;font-weight:700;text-align:right;}
-.analyst-box{font-size:11px;background:var(--bg4);border:1px solid var(--bdr);border-radius:6px;padding:8px 10px;margin-top:8px;color:var(--t2);line-height:1.5;}
+.analyst-box{font-size:11px;background:var(--bg4);border:1px solid var(--b1);border-radius:6px;padding:8px 10px;margin-top:8px;color:var(--t2);line-height:1.5;}
 .analyst-box b{color:var(--t1,#e8ecf4);}
-.an-pill{display:inline-block;padding:1px 8px;border-radius:10px;font-weight:600;font-size:10px;border:1px solid var(--bdr);}
-.ctx-btn{width:100%;margin-top:6px;font-size:11px;background:transparent;border:1px solid var(--bdr);color:var(--t2);border-radius:6px;padding:6px;cursor:pointer;}
-.ctx-btn:hover{border-color:var(--or,#e67e22);color:var(--or,#e67e22);}
-.ctx-box{font-size:11px;background:var(--bg4);border:1px solid var(--bdr);border-radius:6px;padding:8px 10px;margin-top:6px;color:var(--t2);line-height:1.5;}
+.an-pill{display:inline-block;padding:1px 8px;border-radius:10px;font-weight:600;font-size:10px;border:1px solid var(--b1);}
+.ctx-btn{display:block;width:100%;margin-top:8px;font-size:11px;font-weight:600;background:var(--bg3);border:1px solid #4a5878;color:var(--t1);border-radius:6px;padding:8px 10px;cursor:pointer;text-align:center;}
+.ctx-btn:hover{background:#34425f;border-color:var(--or);}
+.ctx-btn:disabled{opacity:.6;cursor:wait;}
+.ctx-box{font-size:11px;background:var(--bg4);border:1px solid var(--b1);border-radius:6px;padding:8px 10px;margin-top:6px;color:var(--t2);line-height:1.5;}
 .ctx-box ul{margin:2px 0 4px 16px;padding:0;}
 .ctx-grid{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;margin:4px 0 6px;}
 .an-note{font-size:9.5px;color:var(--t3);margin-top:4px;}
@@ -383,6 +384,13 @@ function renderScanResults(d){
 async function loadContext(tk){
   const btn=document.getElementById('ctxb-'+tk), box=document.getElementById('ctx-'+tk);
   if(!btn||!box) return;
+  // Already loaded: just show/hide
+  if(btn.dataset.loaded==='1'){
+    const open=box.style.display!=='none';
+    box.style.display=open?'none':'block';
+    btn.textContent=open?'▼ Show context':'▲ Hide context';
+    return;
+  }
   btn.disabled=true; btn.textContent='Loading context… (up to 30s)';
   box.style.display='block'; box.textContent='Fetching price history and recent news…';
   try{
@@ -406,10 +414,10 @@ async function loadContext(tk){
         <div style="margin-top:4px;"><b>What changed:</b> ${esc(st.whatChanged||'not found')}</div>
         <div style="margin-top:4px;"><b>Supports the recovery:</b>${li(st.supports)}</div>
         <div><b>Could reverse it:</b>${li(st.risks)}</div>
-        ${st.oneOff===true?'<div style="color:var(--amber);">⚠ Rise looks driven mainly by a single event.</div>':st.oneOff===false?'<div style="color:var(--green);">Rise looks driven by more than one factor.</div>':''}`;
+`;
     } else h+=`<div style="margin-top:4px;color:var(--t3);">News summary unavailable${d.storyError?': '+esc(d.storyError):''}.</div>`;
     h+=`<div class="an-note">Informational only — not part of the score and not a price forecast. Price figures are computed from daily closes; the summary comes from web sources${st&&st.source?' ('+esc(st.source)+')':''}. Verify before relying on it.</div>`;
-    box.innerHTML=h; btn.style.display='none';
+    box.innerHTML=h; btn.disabled=false; btn.dataset.loaded='1'; btn.textContent='▲ Hide context';
   }catch(e){ box.textContent='Context unavailable: '+e.message; btn.disabled=false; btn.textContent='🔍 Retry context'; }
 }
 
@@ -505,7 +513,7 @@ function signalCard(r){
     ${pos.length?`<div class="sc-positives">${pos.map(p=>'✓ '+esc(p)).join('<br>')}</div>`:''}
     ${earningsWarn}
     <div class="analyst-box" id="an-${esc(r.ticker)}">Loading analyst view…</div>
-    <button class="ctx-btn" id="ctxb-${esc(r.ticker)}" onclick="loadContext('${esc(r.ticker)}')">🔍 Context: why it was down &amp; is the rise durable?</button>
+    <button class="ctx-btn" id="ctxb-${esc(r.ticker)}" onclick="loadContext('${esc(r.ticker)}')">🔍 Context: why it was down &amp; is the rise durable? ▼</button>
     <div class="ctx-box" id="ctx-${esc(r.ticker)}" style="display:none;"></div>
     ${r.earningsDate?`<div style="font-size:10px;color:var(--t3);margin-top:4px;">Next earnings: ${fmtEarn(r.earningsDate)}</div>`:''}
     <div style="font-size:10px;color:var(--t3);margin-top:8px;text-align:center;">Price shown is live market price at scan time</div>
