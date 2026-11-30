@@ -67,6 +67,11 @@ body{background:#1c2333;color:var(--t1);font-family:'Inter','Segoe UI',sans-seri
 .analyst-box{font-size:11px;background:var(--bg4);border:1px solid var(--bdr);border-radius:6px;padding:8px 10px;margin-top:8px;color:var(--t2);line-height:1.5;}
 .analyst-box b{color:var(--t1,#e8ecf4);}
 .an-pill{display:inline-block;padding:1px 8px;border-radius:10px;font-weight:600;font-size:10px;border:1px solid var(--bdr);}
+.ctx-btn{width:100%;margin-top:6px;font-size:11px;background:transparent;border:1px solid var(--bdr);color:var(--t2);border-radius:6px;padding:6px;cursor:pointer;}
+.ctx-btn:hover{border-color:var(--or,#e67e22);color:var(--or,#e67e22);}
+.ctx-box{font-size:11px;background:var(--bg4);border:1px solid var(--bdr);border-radius:6px;padding:8px 10px;margin-top:6px;color:var(--t2);line-height:1.5;}
+.ctx-box ul{margin:2px 0 4px 16px;padding:0;}
+.ctx-grid{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;margin:4px 0 6px;}
 .an-note{font-size:9.5px;color:var(--t3);margin-top:4px;}
 .earnings-warn{font-size:10px;background:var(--red-bg);border:1px solid var(--red-bd);color:var(--red);padding:3px 8px;border-radius:4px;margin-top:6px;}
 
@@ -374,6 +379,40 @@ function renderScanResults(d){
 }
 
 // Analyst consensus + recent rating actions — informational only, never part of the score
+// On-demand context: price history facts + Claude web-search summary. Informational only.
+async function loadContext(tk){
+  const btn=document.getElementById('ctxb-'+tk), box=document.getElementById('ctx-'+tk);
+  if(!btn||!box) return;
+  btn.disabled=true; btn.textContent='Loading context… (up to 30s)';
+  box.style.display='block'; box.textContent='Fetching price history and recent news…';
+  try{
+    const res=await fetch(AS_URL+'?t='+T+'&action=us_mr_context&ticker='+encodeURIComponent(tk)+'&v='+Date.now(),{redirect:'follow'});
+    const d=await res.json();
+    if(d.error){ box.textContent='Context unavailable: '+d.error; btn.disabled=false; btn.textContent='🔍 Retry context'; return; }
+    const p=d.price||{}, st=d.story;
+    const sg=x=>(x>=0?'+':'')+x+'%';
+    let h='';
+    if(p&&!p.error){
+      h+=`<b>Price context</b><div class="ctx-grid">
+        <div>52-week range: $${p.low52} – $${p.high52}</div><div>Position in range: ${p.posInRangePct}%</div>
+        <div>Above 9-month low: ${sg(p.aboveLow9mPct)}</div><div>Below 52-week high: ${sg(p.belowHigh52Pct)}</div>
+        <div>3-month change: ${sg(p.change3mPct)}</div><div>9-month change: ${sg(p.change9mPct)}</div>
+        <div>1-month change: ${sg(p.change1mPct)}</div><div>200D MA trend (40d): ${p.ma200Trend40dPct===null?'n/a':sg(p.ma200Trend40dPct)}</div>
+        <div style="grid-column:1/3;">Last at/above today's level: ${p.lastAtOrAbove?esc(p.lastAtOrAbove)+' ('+p.daysSinceAtOrAbove+' days ago)':'over a year ago'}</div></div>`;
+    } else h+=`<b>Price context</b> unavailable${p&&p.error?': '+esc(p.error):''}.<br>`;
+    if(st){
+      const li=a=>(a&&a.length)?'<ul>'+a.map(x=>'<li>'+esc(String(x))+'</li>').join('')+'</ul>':'<div style="color:var(--t3);">none found</div>';
+      h+=`<div style="margin-top:4px;"><b>Why it was weak:</b> ${esc(st.whyWeak||'not found')}</div>
+        <div style="margin-top:4px;"><b>What changed:</b> ${esc(st.whatChanged||'not found')}</div>
+        <div style="margin-top:4px;"><b>Supports the recovery:</b>${li(st.supports)}</div>
+        <div><b>Could reverse it:</b>${li(st.risks)}</div>
+        ${st.oneOff===true?'<div style="color:var(--amber);">⚠ Rise looks driven mainly by a single event.</div>':st.oneOff===false?'<div style="color:var(--green);">Rise looks driven by more than one factor.</div>':''}`;
+    } else h+=`<div style="margin-top:4px;color:var(--t3);">News summary unavailable${d.storyError?': '+esc(d.storyError):''}.</div>`;
+    h+=`<div class="an-note">Informational only — not part of the score and not a price forecast. Price figures are computed from daily closes; the summary comes from web sources${st&&st.source?' ('+esc(st.source)+')':''}. Verify before relying on it.</div>`;
+    box.innerHTML=h; btn.style.display='none';
+  }catch(e){ box.textContent='Context unavailable: '+e.message; btn.disabled=false; btn.textContent='🔍 Retry context'; }
+}
+
 const ETF_RE=/\b(ETF|Fund|Trust|Select Sect|State Street|SPDR|iShares|Vanguard|ProShares|Invesco|Direxion|WisdomTree)\b/i;
 async function loadAnalystViews(results){
   const etfs=results.filter(r=>ETF_RE.test(r.name||''));
@@ -466,6 +505,8 @@ function signalCard(r){
     ${pos.length?`<div class="sc-positives">${pos.map(p=>'✓ '+esc(p)).join('<br>')}</div>`:''}
     ${earningsWarn}
     <div class="analyst-box" id="an-${esc(r.ticker)}">Loading analyst view…</div>
+    <button class="ctx-btn" id="ctxb-${esc(r.ticker)}" onclick="loadContext('${esc(r.ticker)}')">🔍 Context: why it was down &amp; is the rise durable?</button>
+    <div class="ctx-box" id="ctx-${esc(r.ticker)}" style="display:none;"></div>
     ${r.earningsDate?`<div style="font-size:10px;color:var(--t3);margin-top:4px;">Next earnings: ${fmtEarn(r.earningsDate)}</div>`:''}
     <div style="font-size:10px;color:var(--t3);margin-top:8px;text-align:center;">Price shown is live market price at scan time</div>
     <button class="btn btn-green" style="width:100%;margin-top:6px;font-size:11px;" onclick="prefillLogTrade('${r.ticker}','${r.price}')">+ Log Trade at actual fill price →</button>
