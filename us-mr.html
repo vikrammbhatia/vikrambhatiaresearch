@@ -77,6 +77,17 @@ body{background:#1c2333;color:var(--t1);font-family:'Inter','Segoe UI',sans-seri
 .macro-strip .mh{font-weight:700;color:var(--t1);margin-bottom:6px;}
 .mev-row{display:flex;flex-wrap:wrap;gap:6px;}
 .mev{background:var(--bg4);border:1px solid var(--b1);border-radius:6px;padding:5px 8px;}
+.mev{cursor:pointer;text-align:left;font:inherit;color:inherit;}
+.mev.sel{outline:2px solid var(--or);}
+.mev-detail{margin-top:8px;background:var(--bg4);border:1px solid var(--b1);border-radius:6px;padding:8px 10px;}
+.mev-detail .exp{margin-bottom:6px;color:var(--t2);}
+.scn{display:flex;gap:8px;align-items:flex-start;padding:4px 0;border-top:1px solid var(--b1);}
+.scn:first-of-type{border-top:none;}
+.scn .dot{width:9px;height:9px;border-radius:50%;margin-top:4px;flex:none;}
+.scn .dot.positive{background:var(--green);}.scn .dot.negative{background:var(--red);}.scn .dot.neutral,.scn .dot.mixed{background:var(--amber);}
+.scn .odds{color:var(--t1);font-weight:700;}
+.tone{font-size:9.5px;font-weight:700;margin-left:6px;}
+.tone.positive{color:var(--green);}.tone.negative{color:var(--red);}.tone.neutral,.tone.mixed{color:var(--amber);}
 .mev.hi{border-color:var(--or);}
 .mev.soon{background:#2b1d0a;}
 .mev b{color:var(--t1);}
@@ -393,13 +404,27 @@ async function loadMacroEvents(){
     if(!evs.length){ el.textContent='No major scheduled US macro events found for the next 2 weeks.'; return; }
     const now=new Date(); const t0=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate());
     const fmtD=s=>new Date(s+'T00:00:00Z').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
-    el.innerHTML='<div class="mh">Upcoming US macro events (next 2 weeks)</div><div class="mev-row">'+evs.map(x=>{
+    window.__mev=evs;
+    el.innerHTML='<div class="mh">Upcoming US macro events (next 2 weeks) <span style="font-weight:400;color:var(--t3);">— click an event for scenarios</span></div><div class="mev-row">'+evs.map((x,i)=>{
       const days=Math.round((new Date(x.date+'T00:00:00Z').getTime()-t0)/86400000);
       const when=days<=0?'today':days===1?'tomorrow':'in '+days+' days';
       const nums=[x.prior!=null&&x.prior!==''?'prior '+esc(String(x.prior)):'',x.forecast!=null&&x.forecast!==''?'forecast '+esc(String(x.forecast)):''].filter(Boolean).join(' · ');
-      return `<div class="mev${x.importance==='high'?' hi':''}${days<=3?' soon':''}"><b>${esc(x.event)}</b><br>${fmtD(x.date)}${x.time?' '+esc(x.time)+' ET':''} · ${when}${nums?'<br>'+nums:''}</div>`;
-    }).join('')+'</div><div class="an-note">Informational only — not part of the score. Dates from web sources; confirm on the Fed, BLS and BEA calendars. Highlighted border = high-impact event; shaded = within 3 days.</div>';
+      return `<button type="button" class="mev${x.importance==='high'?' hi':''}${days<=3?' soon':''}" data-i="${i}" onclick="showMev(${i})"><b>${esc(x.event)}</b><br>${fmtD(x.date)}${x.time?' '+esc(x.time)+' ET':''} · ${when}${nums?'<br>'+nums:''}</button>`;
+    }).join('')+'</div><div id="mevDetail"></div><div class="an-note">Informational only — not part of the score. Dates from web sources; confirm on the Fed, BLS and BEA calendars. Highlighted border = high-impact event; shaded = within 3 days. Scenario reactions are historical tendencies and market-implied odds, not predictions.</div>';
+    const first=evs.findIndex(x=>x.importance==='high'&&(x.scenarios||[]).length);
+    if(first>=0) showMev(first);
   }catch(e){ el.textContent='Upcoming events unavailable: '+e.message; }
+}
+
+function showMev(i){
+  const x=(window.__mev||[])[i]; const box=document.getElementById('mevDetail'); if(!x||!box) return;
+  document.querySelectorAll('.mev').forEach(b=>b.classList.toggle('sel',b.dataset.i==String(i)));
+  const sc=x.scenarios||[];
+  if(!sc.length&&!x.expectation){ box.innerHTML='<div class="mev-detail">No scenario detail found for this event.</div>'; return; }
+  const toneTxt={positive:'typically positive for stocks',negative:'typically negative for stocks',neutral:'typically little change',mixed:'mixed / depends on details'};
+  box.innerHTML='<div class="mev-detail"><b style="color:var(--t1);">'+esc(x.event)+'</b>'+
+    (x.expectation?'<div class="exp"><b>Market &amp; analyst expectation:</b> '+esc(x.expectation)+'</div>':'')+
+    sc.map(c=>`<div class="scn"><span class="dot ${c.tone}"></span><div><b>${esc(c.label)}</b>${c.odds!==null&&c.odds!==undefined?` <span class="odds">· ${c.odds}% priced in</span>`:''}<span class="tone ${c.tone}">${toneTxt[c.tone]||''}</span><br>${esc(c.reaction)}</div></div>`).join('')+'</div>';
 }
 
 // Analyst consensus + recent rating actions — informational only, never part of the score
