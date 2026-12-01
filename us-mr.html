@@ -189,17 +189,6 @@ body.has-sidebar{display:flex;min-height:100vh;background:#1c2333;}
   <div class="pg-header">USA MR Compass</div>
   
 
-  <!-- CORPUS SUMMARY -->
-  <div class="stats-row" id="corpusSummary">
-    <div class="stat-card"><div class="stat-lbl">Total Corpus</div><div class="stat-val" style="color:var(--or);">$10,000</div><div class="stat-sub">USD</div></div>
-    <div class="stat-card"><div class="stat-lbl">Per Position</div><div class="stat-val" style="color:var(--blue);">$2,000</div><div class="stat-sub">Max 5 positions</div></div>
-    <div class="stat-card"><div class="stat-lbl">Stop Loss</div><div class="stat-val" style="color:var(--red);">-5%</div><div class="stat-sub">-$100 gross / -$108 net</div></div>
-    <div class="stat-card"><div class="stat-lbl">Target</div><div class="stat-val" style="color:var(--green);">+8%</div><div class="stat-sub">+$160 gross / +$152 net</div></div>
-    <div class="stat-card"><div class="stat-lbl">Time Stop</div><div class="stat-val" style="color:var(--amber);">30 days</div><div class="stat-sub">Exit regardless</div></div>
-    <div class="stat-card"><div class="stat-lbl">Est. Round-trip Cost</div><div class="stat-val" style="color:var(--t2);">~$8</div><div class="stat-sub">Commission + spread</div></div>
-    <div class="stat-card" id="openPositionsStat"><div class="stat-lbl">Open Positions</div><div class="stat-val">—</div><div class="stat-sub">Loading...</div></div>
-  </div>
-
   <!-- TABS -->
   <div class="tabs">
     <div class="tab active" onclick="switchTab('scanner',this)">MR Scanner</div>
@@ -704,6 +693,7 @@ async function loadPositionsStat(positions){
     }catch(e){return;}
   }
   const stat=document.getElementById('openPositionsStat');
+  if(!stat) return;   // summary strip removed from the page
   const n=positions.length;
   const deployed=positions.reduce((s,p)=>s+(p.positionSize||0),0);
   stat.innerHTML=`<div class="stat-lbl">Open Positions</div><div class="stat-val" style="color:${n>=4?'var(--amber)':'var(--green)'};">${n}/5</div><div class="stat-sub">$${deployed} deployed</div>`;
