@@ -422,15 +422,15 @@ async function loadContext(tk){
   if(btn.dataset.loaded==='1'){
     const open=box.style.display!=='none';
     box.style.display=open?'none':'block';
-    btn.textContent=open?'▼ Show context':'▲ Hide context';
+    btn.textContent=open?'▼ Show Full Context':'▲ Hide Full Context';
     return;
   }
-  btn.disabled=true; btn.textContent='Loading context… (up to 30s)';
+  btn.disabled=true; btn.textContent='Loading… (up to 30s)';
   box.style.display='block'; box.textContent='Fetching price history and recent news…';
   try{
     const res=await fetch(AS_URL+'?t='+T+'&action=us_mr_context&ticker='+encodeURIComponent(tk)+'&v='+Date.now(),{redirect:'follow'});
     const d=await res.json();
-    if(d.error){ box.textContent='Context unavailable: '+d.error; btn.disabled=false; btn.textContent='🔍 Retry context'; return; }
+    if(d.error){ box.textContent='Context unavailable: '+d.error; btn.disabled=false; btn.textContent='🔍 Retry Full Context'; return; }
     const p=d.price||{}, st=d.story;
     const sg=x=>(x>=0?'+':'')+x+'%';
     let h='';
@@ -453,8 +453,8 @@ async function loadContext(tk){
 `;
     } else h+=`<div style="margin-top:4px;color:var(--t3);">News summary unavailable${d.storyError?': '+esc(d.storyError):''}.</div>`;
     h+=`<div class="an-note">Informational only — not part of the score and not a price forecast. Price figures are computed from daily closes; the summary comes from web sources${st&&st.source?' ('+esc(st.source)+')':''}. Verify before relying on it.</div>`;
-    box.innerHTML=h; btn.disabled=false; btn.dataset.loaded='1'; btn.textContent='▲ Hide context';
-  }catch(e){ box.textContent='Context unavailable: '+e.message; btn.disabled=false; btn.textContent='🔍 Retry context'; }
+    box.innerHTML=h; btn.disabled=false; btn.dataset.loaded='1'; btn.textContent='▲ Hide Full Context';
+  }catch(e){ box.textContent='Context unavailable: '+e.message; btn.disabled=false; btn.textContent='🔍 Retry Full Context'; }
 }
 
 const ETF_RE=/\b(ETF|Fund|Trust|Select Sect|State Street|SPDR|iShares|Vanguard|ProShares|Invesco|Direxion|WisdomTree)\b/i;
@@ -549,7 +549,7 @@ function signalCard(r){
     ${pos.length?`<div class="sc-positives">${pos.map(p=>'✓ '+esc(p)).join('<br>')}</div>`:''}
     ${earningsWarn}
     <div class="analyst-box" id="an-${esc(r.ticker)}">Loading analyst view…</div>
-    <button class="ctx-btn" id="ctxb-${esc(r.ticker)}" onclick="loadContext('${esc(r.ticker)}')">🔍 Context: why it was down &amp; is the rise durable? ▼</button>
+    <button class="ctx-btn" id="ctxb-${esc(r.ticker)}" onclick="loadContext('${esc(r.ticker)}')">🔍 Full Context ▼</button>
     <div class="ctx-box" id="ctx-${esc(r.ticker)}" style="display:none;"></div>
     ${r.earningsDate?`<div style="font-size:10px;color:var(--t3);margin-top:4px;">Next earnings: ${fmtEarn(r.earningsDate)}</div>`:''}
     <div style="font-size:10px;color:var(--t3);margin-top:8px;text-align:center;">Price shown is live market price at scan time</div>
