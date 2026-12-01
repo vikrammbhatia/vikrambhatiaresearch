@@ -73,6 +73,13 @@ body{background:#1c2333;color:var(--t1);font-family:'Inter','Segoe UI',sans-seri
 .ctx-box{font-size:11px;background:var(--bg4);border:1px solid var(--b1);border-radius:6px;padding:8px 10px;margin-top:6px;color:var(--t2);line-height:1.5;}
 .ctx-box ul{margin:2px 0 4px 16px;padding:0;}
 .ctx-grid{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;margin:4px 0 6px;}
+.macro-strip{background:var(--bg2);border:1px solid var(--b1);border-radius:8px;padding:10px 12px;margin:0 0 14px;font-size:11px;color:var(--t2);}
+.macro-strip .mh{font-weight:700;color:var(--t1);margin-bottom:6px;}
+.mev-row{display:flex;flex-wrap:wrap;gap:6px;}
+.mev{background:var(--bg4);border:1px solid var(--b1);border-radius:6px;padding:5px 8px;}
+.mev.hi{border-color:var(--or);}
+.mev.soon{background:#2b1d0a;}
+.mev b{color:var(--t1);}
 .an-note{font-size:9.5px;color:var(--t3);margin-top:4px;}
 .earnings-warn{font-size:10px;background:var(--red-bg);border:1px solid var(--red-bd);color:var(--red);padding:3px 8px;border-radius:4px;margin-top:6px;}
 
@@ -362,7 +369,7 @@ function renderScanResults(d){
   const buy=results.filter(r=>r.signal==='BUY');
   const watch=results.filter(r=>r.signal==='WATCH');
 
-  let html='';
+  let html='<div class="macro-strip" id="macroStrip">Loading upcoming macro events…</div>';
   if(strongBuy.length){
     html+=`<div class="slabel" style="color:var(--green);">Strong Buy Signals (${strongBuy.length})</div>`;
     html+=`<div class="signal-grid">${strongBuy.map(r=>signalCard(r)).join('')}</div>`;
@@ -377,6 +384,27 @@ function renderScanResults(d){
   }
   document.getElementById('scannerContent').innerHTML=html;
   loadAnalystViews(results);
+  loadMacroEvents();
+}
+
+// Upcoming US macro events (FOMC, CPI, jobs, PCE…) — informational only, cached 24h on the server
+async function loadMacroEvents(){
+  const el=document.getElementById('macroStrip'); if(!el) return;
+  try{
+    const res=await fetch(AS_URL+'?t='+T+'&action=us_mr_events&v='+Date.now(),{redirect:'follow'});
+    const d=await res.json();
+    if(d.error&&!(d.events&&d.events.length)){ el.textContent='Upcoming events unavailable: '+d.error; return; }
+    const evs=d.events||[];
+    if(!evs.length){ el.textContent='No major scheduled US macro events found for the next 2 weeks.'; return; }
+    const now=new Date(); const t0=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate());
+    const fmtD=s=>new Date(s+'T00:00:00Z').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
+    el.innerHTML='<div class="mh">Upcoming US macro events (next 2 weeks)</div><div class="mev-row">'+evs.map(x=>{
+      const days=Math.round((new Date(x.date+'T00:00:00Z').getTime()-t0)/86400000);
+      const when=days<=0?'today':days===1?'tomorrow':'in '+days+' days';
+      const nums=[x.prior!=null&&x.prior!==''?'prior '+esc(String(x.prior)):'',x.forecast!=null&&x.forecast!==''?'forecast '+esc(String(x.forecast)):''].filter(Boolean).join(' · ');
+      return `<div class="mev${x.importance==='high'?' hi':''}${days<=3?' soon':''}"><b>${esc(x.event)}</b><br>${fmtD(x.date)}${x.time?' '+esc(x.time)+' ET':''} · ${when}${nums?'<br>'+nums:''}</div>`;
+    }).join('')+'</div><div class="an-note">Informational only — not part of the score. Dates from web sources; confirm on the Fed, BLS and BEA calendars. Highlighted border = high-impact event; shaded = within 3 days.</div>';
+  }catch(e){ el.textContent='Upcoming events unavailable: '+e.message; }
 }
 
 // Analyst consensus + recent rating actions — informational only, never part of the score
@@ -414,6 +442,7 @@ async function loadContext(tk){
         <div style="margin-top:4px;"><b>What changed:</b> ${esc(st.whatChanged||'not found')}</div>
         <div style="margin-top:4px;"><b>Supports the recovery:</b>${li(st.supports)}</div>
         <div><b>Could reverse it:</b>${li(st.risks)}</div>
+        ${st.macro?`<div style="margin-top:4px;"><b>Macro sensitivity:</b> ${esc(st.macro)}</div>`:''}
 `;
     } else h+=`<div style="margin-top:4px;color:var(--t3);">News summary unavailable${d.storyError?': '+esc(d.storyError):''}.</div>`;
     h+=`<div class="an-note">Informational only — not part of the score and not a price forecast. Price figures are computed from daily closes; the summary comes from web sources${st&&st.source?' ('+esc(st.source)+')':''}. Verify before relying on it.</div>`;
