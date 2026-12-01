@@ -80,6 +80,12 @@ body{background:#1c2333;color:var(--t1);font-family:'Inter','Segoe UI',sans-seri
 .mev.hi{border-color:var(--or);}
 .mev.soon{background:#2b1d0a;}
 .mev b{color:var(--t1);}
+.drv{border-left:2px solid var(--b1);padding:2px 0 2px 8px;margin:6px 0;}
+.drv-h{font-weight:700;color:var(--t1);}
+.drv-now{font-weight:400;color:var(--t3);}
+.drv-up{color:var(--green);font-weight:600;}
+.drv-dn{color:var(--red);font-weight:600;}
+.drv-st{color:var(--amber);font-weight:600;}
 .an-note{font-size:9.5px;color:var(--t3);margin-top:4px;}
 .earnings-warn{font-size:10px;background:var(--red-bg);border:1px solid var(--red-bd);color:var(--red);padding:3px 8px;border-radius:4px;margin-top:6px;}
 
@@ -443,6 +449,7 @@ async function loadContext(tk){
         <div style="margin-top:4px;"><b>Supports the recovery:</b>${li(st.supports)}</div>
         <div><b>Could reverse it:</b>${li(st.risks)}</div>
         ${st.macro?`<div style="margin-top:4px;"><b>Macro sensitivity:</b> ${esc(st.macro)}</div>`:''}
+        ${(st.drivers&&st.drivers.length)?`<div style="margin-top:6px;"><b>Key drivers &amp; scenarios</b>`+st.drivers.map(x=>`<div class="drv"><div class="drv-h">${esc(x.driver)}${x.now?` <span class="drv-now">· now: ${esc(x.now)}</span>`:''}</div>${x.ifRises?`<div><span class="drv-up">▲ If it rises:</span> ${esc(x.ifRises)}</div>`:''}${x.ifFalls?`<div><span class="drv-dn">▼ If it falls:</span> ${esc(x.ifFalls)}</div>`:''}${x.ifStable?`<div><span class="drv-st">● If it holds steady:</span> ${esc(x.ifStable)}</div>`:''}</div>`).join('')+`<div class="an-note">Typical historical tendencies and business logic, not forecasts — the link can be weak or change.</div></div>`:''}
 `;
     } else h+=`<div style="margin-top:4px;color:var(--t3);">News summary unavailable${d.storyError?': '+esc(d.storyError):''}.</div>`;
     h+=`<div class="an-note">Informational only — not part of the score and not a price forecast. Price figures are computed from daily closes; the summary comes from web sources${st&&st.source?' ('+esc(st.source)+')':''}. Verify before relying on it.</div>`;
