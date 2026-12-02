@@ -73,6 +73,7 @@ body{background:#1c2333;color:var(--t1);font-family:'Inter','Segoe UI',sans-seri
 .ctx-box{font-size:11px;background:var(--bg4);border:1px solid var(--b1);border-radius:6px;padding:8px 10px;margin-top:6px;color:var(--t2);line-height:1.5;}
 .ctx-box ul{margin:2px 0 4px 16px;padding:0;}
 .ctx-grid{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;margin:4px 0 6px;}
+.mh.tgl{cursor:pointer;user-select:none;margin-bottom:0;} .mh.tgl:hover{color:var(--or);} .mh.tgl .car{display:inline-block;width:14px;color:var(--or);} .strip-body{margin-top:8px;} .strip-body.closed{display:none;}
 .radar-btn{background:var(--bg3);border:1px solid #4a5878;color:var(--t1);border-radius:6px;padding:7px 12px;font-size:11px;font-weight:600;cursor:pointer;}
 .radar-btn:hover{border-color:var(--or);} .radar-btn:disabled{opacity:.6;cursor:wait;}
 .rd-sec{font-weight:700;color:var(--t1);margin:10px 0 4px;}
@@ -220,13 +221,6 @@ body.has-sidebar{display:flex;min-height:100vh;background:#1c2333;}
 
   <!-- TAB: SCANNER -->
   <div id="tab-scanner" class="tab-content active">
-    <div style="background:#1a0a00;border:1px solid #92400e;border-radius:8px;padding:10px 14px;margin-bottom:14px;display:flex;align-items:flex-start;gap:10px;">
-      <div style="font-size:18px;flex-shrink:0;">⚠</div>
-      <div>
-        <div style="font-size:12px;font-weight:700;color:#f59e0b;margin-bottom:3px;">Scanner shows live market prices — not your entry prices</div>
-        <div style="font-size:11px;color:#b45309;line-height:1.6;">Prices change every time you scan. Use this tab only to <strong style="color:#f59e0b;">find new signals</strong>. Once you execute a trade, log it in the <strong style="color:#f59e0b;">Open Positions tab</strong> with your actual fill price — that is your fixed reference for stop loss and target.</div>
-      </div>
-    </div>
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
       <div>
         <div style="font-size:13px;color:var(--t2);">Scans S&P 500 + ETFs for MR entry signals using Yahoo Finance data.</div>
@@ -387,7 +381,7 @@ function renderScanResults(d){
   const watch=results.filter(r=>r.signal==='WATCH');
 
   let html='<div class="macro-strip" id="macroStrip">Loading upcoming macro events…</div>'+
-    '<div class="macro-strip" id="radarBox"><div class="mh">📡 Opportunity Radar <span style="font-weight:400;color:var(--t3);">— big movers and upcoming catalysts across the whole US market, including stocks outside our universe</span></div><button type="button" class="radar-btn" id="radarBtn" onclick="loadRadar(false)">Run Radar</button><div id="radarOut"></div></div>';
+    '<div class="macro-strip" id="radarBox"><div class="mh tgl" onclick="togStrip(this)"><span class="car">▼</span>📡 Opportunity Radar <span style="font-weight:400;color:var(--t3);">— big movers and upcoming catalysts across the whole US market, including stocks outside our universe</span></div><div class="strip-body"><button type="button" class="radar-btn" id="radarBtn" onclick="loadRadar(false)">Run Radar</button><div id="radarOut"></div></div></div>';
   if(strongBuy.length){
     html+=`<div class="slabel" style="color:var(--green);">Strong Buy Signals (${strongBuy.length})</div>`;
     html+=`<div class="signal-grid">${strongBuy.map(r=>signalCard(r)).join('')}</div>`;
@@ -403,6 +397,12 @@ function renderScanResults(d){
   document.getElementById('scannerContent').innerHTML=html;
   loadAnalystViews(results);
   loadMacroEvents();
+}
+
+function togStrip(h){
+  const b=h.nextElementSibling; if(!b) return;
+  const closed=b.classList.toggle('closed');
+  const c=h.querySelector('.car'); if(c) c.textContent=closed?'▶':'▼';
 }
 
 // Opportunity Radar — informational only; never part of the score or signal. Runs on click, cached 3h on the server.
@@ -461,12 +461,12 @@ async function loadMacroEvents(){
     const now=new Date(); const t0=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate());
     const fmtD=s=>new Date(s+'T00:00:00Z').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
     window.__mev=evs;
-    el.innerHTML='<div class="mh">Upcoming US macro events (next 2 weeks) <span style="font-weight:400;color:var(--t3);">— click an event for scenarios</span></div><div class="mev-row">'+evs.map((x,i)=>{
+    el.innerHTML='<div class="mh tgl" onclick="togStrip(this)"><span class="car">▼</span>Upcoming US macro events (next 2 weeks) <span style="font-weight:400;color:var(--t3);">— click an event for scenarios</span></div><div class="strip-body"><div class="mev-row">'+evs.map((x,i)=>{
       const days=Math.round((new Date(x.date+'T00:00:00Z').getTime()-t0)/86400000);
       const when=days<=0?'today':days===1?'tomorrow':'in '+days+' days';
       const nums=[x.prior!=null&&x.prior!==''?'prior '+esc(String(x.prior)):'',x.forecast!=null&&x.forecast!==''?'forecast '+esc(String(x.forecast)):''].filter(Boolean).join(' · ');
       return `<button type="button" class="mev${x.importance==='high'?' hi':''}${days<=3?' soon':''}" data-i="${i}" onclick="showMev(${i})"><b>${esc(x.event)}</b><br>${fmtD(x.date)}${x.time?' '+esc(x.time)+' ET':''} · ${when}${nums?'<br>'+nums:''}</button>`;
-    }).join('')+'</div><div id="mevDetail"></div><div class="an-note">Informational only — not part of the score. Dates from web sources; confirm on the Fed, BLS and BEA calendars. Highlighted border = high-impact event; shaded = within 3 days. Scenario reactions are historical tendencies and market-implied odds, not predictions.</div>';
+    }).join('')+'</div><div id="mevDetail"></div><div class="an-note">Informational only — not part of the score. Dates from web sources; confirm on the Fed, BLS and BEA calendars. Highlighted border = high-impact event; shaded = within 3 days. Scenario reactions are historical tendencies and market-implied odds, not predictions.</div></div>';
     const first=evs.findIndex(x=>x.importance==='high'&&(x.scenarios||[]).length);
     if(first>=0) showMev(first);
   }catch(e){ el.textContent='Upcoming events unavailable: '+e.message; }
