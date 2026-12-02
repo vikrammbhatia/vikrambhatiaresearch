@@ -73,6 +73,17 @@ body{background:#1c2333;color:var(--t1);font-family:'Inter','Segoe UI',sans-seri
 .ctx-box{font-size:11px;background:var(--bg4);border:1px solid var(--b1);border-radius:6px;padding:8px 10px;margin-top:6px;color:var(--t2);line-height:1.5;}
 .ctx-box ul{margin:2px 0 4px 16px;padding:0;}
 .ctx-grid{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;margin:4px 0 6px;}
+.radar-btn{background:var(--bg3);border:1px solid #4a5878;color:var(--t1);border-radius:6px;padding:7px 12px;font-size:11px;font-weight:600;cursor:pointer;}
+.radar-btn:hover{border-color:var(--or);} .radar-btn:disabled{opacity:.6;cursor:wait;}
+.rd-sec{font-weight:700;color:var(--t1);margin:10px 0 4px;}
+.rd-item{background:var(--bg4);border:1px solid var(--b1);border-left-width:3px;border-radius:6px;padding:7px 9px;margin:5px 0;line-height:1.5;}
+.rd-item.opportunity{border-left-color:var(--green);} .rd-item.threat{border-left-color:var(--red);} .rd-item.watch{border-left-color:var(--amber);}
+.rd-h{color:var(--t1);font-weight:600;} .rd-tag{display:inline-block;font-size:10px;font-weight:700;padding:0 6px;border-radius:8px;margin-left:6px;border:1px solid var(--b1);}
+.rd-tag.opportunity{color:var(--green);} .rd-tag.threat{color:var(--red);} .rd-tag.watch{color:var(--amber);}
+.rd-peers span{display:inline-block;margin:2px 4px 0 0;padding:0 6px;border-radius:8px;border:1px solid var(--b1);font-size:10px;}
+.rd-peers span.in{color:var(--t1);border-color:var(--or);} .rd-peers span.out{color:var(--t3);}
+.radar-flag{font-size:11px;border-radius:6px;padding:6px 9px;margin-top:8px;line-height:1.45;border:1px solid var(--b1);border-left-width:3px;background:var(--bg4);color:var(--t2);}
+.radar-flag.opportunity{border-left-color:var(--green);} .radar-flag.threat{border-left-color:var(--red);} .radar-flag.watch{border-left-color:var(--amber);}
 .macro-strip{background:var(--bg2);border:1px solid var(--b1);border-radius:8px;padding:10px 12px;margin:0 0 14px;font-size:11px;color:var(--t2);}
 .macro-strip .mh{font-weight:700;color:var(--t1);margin-bottom:6px;}
 .mev-row{display:flex;flex-wrap:wrap;gap:6px;}
@@ -375,7 +386,8 @@ function renderScanResults(d){
   const buy=results.filter(r=>r.signal==='BUY');
   const watch=results.filter(r=>r.signal==='WATCH');
 
-  let html='<div class="macro-strip" id="macroStrip">Loading upcoming macro events…</div>';
+  let html='<div class="macro-strip" id="macroStrip">Loading upcoming macro events…</div>'+
+    '<div class="macro-strip" id="radarBox"><div class="mh">📡 Opportunity Radar <span style="font-weight:400;color:var(--t3);">— big movers and upcoming catalysts across the whole US market, including stocks outside our universe</span></div><button type="button" class="radar-btn" id="radarBtn" onclick="loadRadar(false)">Run Radar</button><div id="radarOut"></div></div>';
   if(strongBuy.length){
     html+=`<div class="slabel" style="color:var(--green);">Strong Buy Signals (${strongBuy.length})</div>`;
     html+=`<div class="signal-grid">${strongBuy.map(r=>signalCard(r)).join('')}</div>`;
@@ -391,6 +403,50 @@ function renderScanResults(d){
   document.getElementById('scannerContent').innerHTML=html;
   loadAnalystViews(results);
   loadMacroEvents();
+}
+
+// Opportunity Radar — informational only; never part of the score or signal. Runs on click, cached 3h on the server.
+async function loadRadar(fresh){
+  const btn=document.getElementById('radarBtn'), out=document.getElementById('radarOut'); if(!btn||!out) return;
+  btn.disabled=true; btn.textContent='Running… (up to 60s)'; out.textContent='';
+  try{
+    const res=await fetch(AS_URL+'?t='+T+'&action=us_mr_radar'+(fresh?'&fresh=1':'')+'&v='+Date.now(),{redirect:'follow'});
+    const d=await res.json();
+    if(d.error&&!((d.movers&&d.movers.length)||(d.ahead&&d.ahead.length))){ out.textContent='Radar unavailable: '+d.error; btn.disabled=false; btn.textContent='Retry Radar'; return; }
+    const peers=a=>(a&&a.length)?'<div class="rd-peers">Peers: '+a.map(p=>`<span class="${p.inUniverse?'in':'out'}">${esc(p.ticker)}${p.inUniverse?' · in universe':''}</span>`).join('')+'</div>':'';
+    const tag=v=>`<span class="rd-tag ${esc(v)}">${v==='opportunity'?'OPPORTUNITY':v==='threat'?'THREAT':'WATCH'}</span>`;
+    const fmtD=s=>new Date(s+'T00:00:00Z').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
+    let h='<div class="rd-sec">Biggest recent movers</div>';
+    const mv=d.movers||[], ah=d.ahead||[];
+    h+=mv.length?mv.map(m=>`<div class="rd-item ${esc(m.view)}"><div class="rd-h">${esc(m.ticker)} ${m.company?'· '+esc(m.company):''} ${m.movePct>=0?'+':''}${m.movePct}% <span style="font-weight:400;color:var(--t3);">${esc(m.when)}</span>${m.inUniverse?' <span class="rd-tag watch" style="color:var(--t1);">in universe</span>':' <span class="rd-tag watch" style="color:var(--t3);">outside universe</span>'}${tag(m.view)}</div>
+      <div>${esc(m.reason)}${m.source?' <span style="color:var(--t3);">('+esc(m.source)+')</span>':''}</div>
+      <div><b>Read-through${m.sector?' ('+esc(m.sector)+')':''}:</b> ${esc(m.readThrough)}</div>${peers(m.peers)}</div>`).join(''):'<div style="color:var(--t3);">No large movers found.</div>';
+    h+='<div class="rd-sec">Coming up (next 10 days)</div>';
+    h+=ah.length?ah.map(a=>`<div class="rd-item ${esc(a.view)}"><div class="rd-h">${esc(a.event)} <span style="font-weight:400;color:var(--t3);">${fmtD(a.date)}</span>${tag(a.view)}</div>
+      <div>${esc(a.why)}</div>
+      ${a.ifPositive?`<div><span style="color:var(--green);">▲ If good:</span> ${esc(a.ifPositive)}</div>`:''}${a.ifNegative?`<div><span style="color:var(--red);">▼ If bad:</span> ${esc(a.ifNegative)}</div>`:''}${peers(a.peers)}</div>`).join(''):'<div style="color:var(--t3);">No sector-moving events found.</div>';
+    h+='<div class="an-note">Informational only — not part of the score or signal. Built from web sources by an AI summary; verify each item before acting. Ideas outside our universe have not been scored by our MR filters.'+(d.asOf?' As of '+esc(d.asOf)+'.':'')+' <a href="#" onclick="loadRadar(true);return false;" style="color:var(--or);">Refresh</a></div>';
+    out.innerHTML=h;
+    // Flags on signal cards for in-universe stocks that appear in the radar
+    document.querySelectorAll('[id^="rf-"]').forEach(e=>e.innerHTML='');
+    const flags={};
+    const add=(tk,view,txt)=>{ (flags[tk]=flags[tk]||[]); if(flags[tk].length<2) flags[tk].push({view,txt}); };
+    mv.forEach(m=>{
+      const lead=esc(m.company||m.ticker)+' '+(m.movePct>=0?'+':'')+m.movePct+'% ('+esc(m.when)+')';
+      if(m.inUniverse) add(m.ticker,'watch','Radar: this stock moved — '+lead+'. '+esc(m.reason));
+      (m.peers||[]).forEach(p=>{ if(p.inUniverse) add(p.ticker,m.view,'Radar: '+lead+' — '+esc(m.reason)+' Read-through for peers: '+esc(m.readThrough)); });
+    });
+    ah.forEach(a=>{
+      const lead=esc(a.event)+' ('+fmtD(a.date)+')';
+      if(a.inUniverse&&a.ticker) add(a.ticker,'watch','Radar: '+lead+'. '+esc(a.why));
+      (a.peers||[]).forEach(p=>{ if(p.inUniverse) add(p.ticker,a.view,'Radar: '+lead+' — '+esc(a.why)); });
+    });
+    Object.keys(flags).forEach(tk=>{
+      const el=document.getElementById('rf-'+tk); if(!el) return;
+      el.innerHTML=flags[tk].map(f=>`<div class="radar-flag ${esc(f.view)}">${f.view==='threat'?'⚠ ':f.view==='opportunity'?'▲ ':'● '}${f.txt}<div style="font-size:10px;color:var(--t3);">Informational only — not part of the score.</div></div>`).join('');
+    });
+    btn.disabled=false; btn.textContent='Re-run Radar';
+  }catch(e){ out.textContent='Radar unavailable: '+e.message; btn.disabled=false; btn.textContent='Retry Radar'; }
 }
 
 // Upcoming US macro events (FOMC, CPI, jobs, PCE…) — informational only, cached 24h on the server
@@ -563,6 +619,7 @@ function signalCard(r){
     ${pos.length?`<div class="sc-positives">${pos.map(p=>'✓ '+esc(p)).join('<br>')}</div>`:''}
     ${earningsWarn}
     <div class="analyst-box" id="an-${esc(r.ticker)}">Loading analyst view…</div>
+    <div id="rf-${esc(r.ticker)}"></div>
     <button class="ctx-btn" id="ctxb-${esc(r.ticker)}" onclick="loadContext('${esc(r.ticker)}')">🔍 Full Context ▼</button>
     <div class="ctx-box" id="ctx-${esc(r.ticker)}" style="display:none;"></div>
     ${r.earningsDate?`<div style="font-size:10px;color:var(--t3);margin-top:4px;">Next earnings: ${fmtEarn(r.earningsDate)}</div>`:''}
