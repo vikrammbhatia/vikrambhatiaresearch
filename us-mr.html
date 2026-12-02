@@ -397,6 +397,7 @@ function renderScanResults(d){
   document.getElementById('scannerContent').innerHTML=html;
   loadAnalystViews(results);
   loadMacroEvents();
+  loadRadar(false,true);
 }
 
 function togStrip(h){
@@ -406,18 +407,20 @@ function togStrip(h){
 }
 
 // Opportunity Radar — informational only; never part of the score or signal. Runs on click, cached 3h on the server.
-async function loadRadar(fresh){
+async function loadRadar(fresh,auto){
   const btn=document.getElementById('radarBtn'), out=document.getElementById('radarOut'); if(!btn||!out) return;
-  btn.disabled=true; btn.textContent='Running… (up to 60s)'; out.textContent='';
+  if(auto){ out.textContent='Loading saved radar…'; } else { btn.disabled=true; btn.textContent='Running… (up to 60s)'; out.textContent=''; }
   try{
-    const res=await fetch(AS_URL+'?t='+T+'&action=us_mr_radar'+(fresh?'&fresh=1':'')+'&v='+Date.now(),{redirect:'follow'});
+    const res=await fetch(AS_URL+'?t='+T+'&action=us_mr_radar'+(auto?'&cached=1':fresh?'&fresh=1':'')+'&v='+Date.now(),{redirect:'follow'});
     const d=await res.json();
+    if(auto&&(d.empty||(d.error&&!((d.movers&&d.movers.length)||(d.ahead&&d.ahead.length))))){ out.innerHTML='<div style="color:var(--t3);margin-top:6px;">No saved radar yet — click Run Radar.</div>'; return; }
     if(d.error&&!((d.movers&&d.movers.length)||(d.ahead&&d.ahead.length))){ out.textContent='Radar unavailable: '+d.error; btn.disabled=false; btn.textContent='Retry Radar'; return; }
     const peers=a=>(a&&a.length)?'<div class="rd-peers">Peers: '+a.map(p=>`<span class="${p.inUniverse?'in':'out'}">${esc(p.ticker)}${p.inUniverse?' · in universe':''}</span>`).join('')+'</div>':'';
     const tag=v=>`<span class="rd-tag ${esc(v)}">${v==='opportunity'?'OPPORTUNITY':v==='threat'?'THREAT':'WATCH'}</span>`;
     const fmtD=s=>new Date(s+'T00:00:00Z').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
     let h='<div class="rd-sec">Biggest recent movers</div>';
-    const mv=d.movers||[], ah=d.ahead||[];
+    const todayS=new Date().toISOString().slice(0,10);
+    const mv=d.movers||[], ah=(d.ahead||[]).filter(a=>a.date>=todayS);
     h+=mv.length?mv.map(m=>`<div class="rd-item ${esc(m.view)}"><div class="rd-h">${esc(m.ticker)} ${m.company?'· '+esc(m.company):''} ${m.movePct>=0?'+':''}${m.movePct}% <span style="font-weight:400;color:var(--t3);">${esc(m.when)}</span>${m.inUniverse?' <span class="rd-tag watch" style="color:var(--t1);">in universe</span>':' <span class="rd-tag watch" style="color:var(--t3);">outside universe</span>'}${tag(m.view)}</div>
       <div>${esc(m.reason)}${m.source?' <span style="color:var(--t3);">('+esc(m.source)+')</span>':''}</div>
       <div><b>Read-through${m.sector?' ('+esc(m.sector)+')':''}:</b> ${esc(m.readThrough)}</div>${peers(m.peers)}</div>`).join(''):'<div style="color:var(--t3);">No large movers found.</div>';
@@ -425,7 +428,7 @@ async function loadRadar(fresh){
     h+=ah.length?ah.map(a=>`<div class="rd-item ${esc(a.view)}"><div class="rd-h">${esc(a.event)} <span style="font-weight:400;color:var(--t3);">${fmtD(a.date)}</span>${tag(a.view)}</div>
       <div>${esc(a.why)}</div>
       ${a.ifPositive?`<div><span style="color:var(--green);">▲ If good:</span> ${esc(a.ifPositive)}</div>`:''}${a.ifNegative?`<div><span style="color:var(--red);">▼ If bad:</span> ${esc(a.ifNegative)}</div>`:''}${peers(a.peers)}</div>`).join(''):'<div style="color:var(--t3);">No sector-moving events found.</div>';
-    h+='<div class="an-note">Informational only — not part of the score or signal. Built from web sources by an AI summary; verify each item before acting. Ideas outside our universe have not been scored by our MR filters.'+(d.asOf?' As of '+esc(d.asOf)+'.':'')+' <a href="#" onclick="loadRadar(true);return false;" style="color:var(--or);">Refresh</a></div>';
+    h+='<div class="an-note">Informational only — not part of the score or signal. Built from web sources by an AI summary; verify each item before acting. Ideas outside our universe have not been scored by our MR filters.'+(d.asOf?' As of '+esc(d.asOf)+'.':'')+(d.saved?' <b>Saved result — click Re-run Radar for fresh data.</b>':'')+' <a href="#" onclick="loadRadar(true);return false;" style="color:var(--or);">Refresh</a></div>';
     out.innerHTML=h;
     // Flags on signal cards for in-universe stocks that appear in the radar
     document.querySelectorAll('[id^="rf-"]').forEach(e=>e.innerHTML='');
