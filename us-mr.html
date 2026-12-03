@@ -405,6 +405,12 @@ function pmLine(pm){
   return '<div class="pm-line">🎯 <b>Prediction market'+(pm.venue?' ('+esc(pm.venue)+')':'')+':</b> '+esc(pm.text)+(pm.asOf?' <span style="color:var(--t3);">· '+esc(pm.asOf)+'</span>':'')+'</div>';
 }
 
+function fcLine(fc){
+  if(!fc||(!fc.consensus&&!fc.impliedMove)) return '';
+  const parts=[]; if(fc.consensus) parts.push(esc(fc.consensus)); if(fc.impliedMove) parts.push('options imply a move of '+esc(fc.impliedMove)+' (size only, not direction)');
+  return '<div class="pm-line">📊 <b>Forecast indicators:</b> '+parts.join(' · ')+(fc.source?' <span style="color:var(--t3);">· '+esc(fc.source)+(fc.asOf?', '+esc(fc.asOf):'')+'</span>':'')+'</div>';
+}
+
 function togStrip(h){
   const b=h.nextElementSibling; if(!b) return;
   const closed=b.classList.toggle('closed');
@@ -432,7 +438,7 @@ async function loadRadar(fresh,auto){
     h+='<div class="rd-sec">Coming up (next 10 days)</div>';
     h+=ah.length?ah.map(a=>`<div class="rd-item ${esc(a.view)}"><div class="rd-h">${esc(a.event)} <span style="font-weight:400;color:var(--t3);">${fmtD(a.date)}</span>${tag(a.view)}</div>
       <div>${esc(a.why)}</div>
-      ${a.ifPositive?`<div><span style="color:var(--green);">▲ If good:</span> ${esc(a.ifPositive)}</div>`:''}${a.ifNegative?`<div><span style="color:var(--red);">▼ If bad:</span> ${esc(a.ifNegative)}</div>`:''}${pmLine(a.pm)}${peers(a.peers)}</div>`).join(''):'<div style="color:var(--t3);">No sector-moving events found.</div>';
+      ${a.ifPositive?`<div><span style="color:var(--green);">▲ If good:</span> ${esc(a.ifPositive)}</div>`:''}${a.ifNegative?`<div><span style="color:var(--red);">▼ If bad:</span> ${esc(a.ifNegative)}</div>`:''}${pmLine(a.pm)}${fcLine(a.fc)}${peers(a.peers)}</div>`).join(''):'<div style="color:var(--t3);">No sector-moving events found.</div>';
     h+='<div class="an-note">Informational only — not part of the score or signal. Built from web sources by an AI summary; verify each item before acting. Ideas outside our universe have not been scored by our MR filters.'+(d.asOf?' As of '+esc(d.asOf)+'.':'')+(d.saved?' <b>Saved result — click Re-run Radar for fresh data.</b>':'')+' <a href="#" onclick="loadRadar(true);return false;" style="color:var(--or);">Refresh</a></div>';
     out.innerHTML=h;
     // Flags on signal cards for in-universe stocks that appear in the radar
