@@ -73,7 +73,8 @@ body{background:#1c2333;color:var(--t1);font-family:'Inter','Segoe UI',sans-seri
 .ctx-box{font-size:11px;background:var(--bg4);border:1px solid var(--b1);border-radius:6px;padding:8px 10px;margin-top:6px;color:var(--t2);line-height:1.5;}
 .ctx-box ul{margin:2px 0 4px 16px;padding:0;}
 .ctx-grid{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;margin:4px 0 6px;}
-.mh.tgl{cursor:pointer;user-select:none;margin-bottom:0;} .mh.tgl:hover{color:var(--or);} .mh.tgl .car{display:inline-block;width:14px;color:var(--or);} .pm-line{margin-top:4px;color:var(--t2);} .pm-line b{color:var(--or);} .strip-body{margin-top:8px;} .strip-body.closed{display:none;}
+.mh.tgl{cursor:pointer;user-select:none;margin-bottom:0;} .mh.tgl:hover{color:var(--or);} .mh.tgl .car{display:inline-block;width:14px;color:var(--or);} .lean{display:inline-block;font-size:10px;font-weight:700;padding:0 7px;border-radius:8px;border:1px solid var(--b1);margin-right:6px;} .lean.positive{color:var(--green);} .lean.negative{color:var(--red);} .lean.neutral,.lean.unclear{color:var(--amber);}
+.pm-line{margin-top:4px;color:var(--t2);} .pm-line b{color:var(--or);} .strip-body{margin-top:8px;} .strip-body.closed{display:none;}
 .radar-btn{background:var(--bg3);border:1px solid #4a5878;color:var(--t1);border-radius:6px;padding:7px 12px;font-size:11px;font-weight:600;cursor:pointer;}
 .radar-btn:hover{border-color:var(--or);} .radar-btn:disabled{opacity:.6;cursor:wait;}
 .rd-sec{font-weight:700;color:var(--t1);margin:10px 0 4px;}
@@ -406,9 +407,11 @@ function pmLine(pm){
 }
 
 function fcLine(fc){
-  if(!fc||(!fc.consensus&&!fc.impliedMove)) return '';
+  if(!fc||(!fc.consensus&&!fc.impliedMove&&!(fc.lean&&fc.leanWhy))) return '';
   const parts=[]; if(fc.consensus) parts.push(esc(fc.consensus)); if(fc.impliedMove) parts.push('options imply a move of '+esc(fc.impliedMove)+' (size only, not direction)');
-  return '<div class="pm-line">📊 <b>Forecast indicators:</b> '+parts.join(' · ')+(fc.source?' <span style="color:var(--t3);">· '+esc(fc.source)+(fc.asOf?', '+esc(fc.asOf):'')+'</span>':'')+'</div>';
+  const lt={positive:'POSITIVE LEAN',negative:'NEGATIVE LEAN',neutral:'NEUTRAL',unclear:'UNCLEAR'};
+  const lean=(fc.lean&&fc.leanWhy)?'<div class="pm-line"><span class="lean '+esc(fc.lean)+'">'+lt[fc.lean]+'</span>'+esc(fc.leanWhy)+'</div>':'';
+  return lean+'<div class="pm-line">📊 <b>Forecast indicators:</b> '+parts.join(' · ')+(fc.source?' <span style="color:var(--t3);">· '+esc(fc.source)+(fc.asOf?', '+esc(fc.asOf):'')+'</span>':'')+'</div>';
 }
 
 function togStrip(h){
