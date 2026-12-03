@@ -442,6 +442,7 @@ async function loadRadar(fresh,auto){
     h+=ah.length?ah.map(a=>`<div class="rd-item ${esc(a.view)}"><div class="rd-h">${esc(a.event)} <span style="font-weight:400;color:var(--t3);">${fmtD(a.date)}</span>${tag(a.view)}</div>
       <div>${esc(a.why)}</div>
       ${a.ifPositive?`<div><span style="color:var(--green);">▲ If good:</span> ${esc(a.ifPositive)}</div>`:''}${a.ifNegative?`<div><span style="color:var(--red);">▼ If bad:</span> ${esc(a.ifNegative)}</div>`:''}${pmLine(a.pm)}${fcLine(a.fc)}${peers(a.peers)}</div>`).join(''):'<div style="color:var(--t3);">No sector-moving events found.</div>';
+    if(d.warning) h+='<div class="an-note" style="color:var(--amber);">'+esc(d.warning)+'</div>';
     h+='<div class="an-note">Informational only — not part of the score or signal. Built from web sources by an AI summary; verify each item before acting. Ideas outside our universe have not been scored by our MR filters.'+(d.asOf?' As of '+esc(d.asOf)+'.':'')+(d.saved?' <b>Saved result — click Re-run Radar for fresh data.</b>':'')+' <a href="#" onclick="loadRadar(true);return false;" style="color:var(--or);">Refresh</a></div>';
     out.innerHTML=h;
     // Flags on signal cards for in-universe stocks that appear in the radar
