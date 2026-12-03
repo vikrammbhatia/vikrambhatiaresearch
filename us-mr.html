@@ -74,6 +74,7 @@ body{background:#1c2333;color:var(--t1);font-family:'Inter','Segoe UI',sans-seri
 .ctx-box ul{margin:2px 0 4px 16px;padding:0;}
 .ctx-grid{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;margin:4px 0 6px;}
 .mh.tgl{cursor:pointer;user-select:none;margin-bottom:0;} .mh.tgl:hover{color:var(--or);} .mh.tgl .car{display:inline-block;width:14px;color:var(--or);} .lean{display:inline-block;font-size:10px;font-weight:700;padding:0 7px;border-radius:8px;border:1px solid var(--b1);margin-right:6px;} .lean.positive{color:var(--green);} .lean.negative{color:var(--red);} .lean.neutral,.lean.unclear{color:var(--amber);}
+.pc{font-weight:700;margin-left:3px;} .pc.up{color:var(--green);} .pc.dn{color:var(--red);} .pc.flat{color:var(--amber);}
 .pm-line{margin-top:4px;color:var(--t2);} .pm-line b{color:var(--or);} .strip-body{margin-top:8px;} .strip-body.closed{display:none;}
 .radar-btn{background:var(--bg3);border:1px solid #4a5878;color:var(--t1);border-radius:6px;padding:7px 12px;font-size:11px;font-weight:600;cursor:pointer;}
 .radar-btn:hover{border-color:var(--or);} .radar-btn:disabled{opacity:.6;cursor:wait;}
@@ -421,6 +422,57 @@ function togStrip(h){
 }
 
 // Opportunity Radar — informational only; never part of the score or signal. Runs on click, cached 3h on the server.
+// ---- Time helpers: US Eastern -> Dubai (handles US daylight saving automatically) ----
+function etMs(dateStr,hh,mm){
+  const [y,mo,d]=dateStr.split('-').map(Number);
+  let ms=Date.UTC(y,mo-1,d,hh+5,mm);
+  const f=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'numeric',hour12:false});
+  for(let k=0;k<3;k++){
+    const p=f.formatToParts(new Date(ms)); const H=(+p.find(x=>x.type==='hour').value)%24, M=+p.find(x=>x.type==='minute').value;
+    const diff=(hh*60+mm)-(H*60+M); if(diff===0) break;
+    ms+=((((diff%1440)+1440+720)%1440)-720)*60000;
+  }
+  return ms;
+}
+const dbTime=ms=>new Date(ms).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Asia/Dubai'});
+const dbDay=ms=>new Date(ms).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'Asia/Dubai'});
+const dbDateKey=ms=>new Date(ms).toLocaleDateString('en-CA',{timeZone:'Asia/Dubai'});
+function countdown(ms){
+  const diff=ms-Date.now(); if(diff<=0) return 'event time has passed';
+  const d=Math.floor(diff/864e5), h=Math.floor(diff%864e5/36e5), m=Math.floor(diff%36e5/6e4);
+  return d>0?'in '+d+'d '+h+'h':h>0?'in '+h+'h '+m+'m':'in '+m+'m';
+}
+function prevTradingDate(dateStr){
+  const d=new Date(dateStr+'T00:00:00Z');
+  do{ d.setUTCDate(d.getUTCDate()-1); }while(d.getUTCDay()===0||d.getUTCDay()===6);
+  return d.toISOString().slice(0,10);
+}
+// Dubai-time line + trading-window note for an upcoming item (null when timing is unknown)
+function sessInfo(a){
+  if(!a||!a.date) return null;
+  const open=etMs(a.date,9,30), close=etMs(a.date,16,0);
+  if(a.session==='after_close'){
+    const ev=etMs(a.date,16,5);
+    return {ev, when:dbDay(ev)+', '+dbTime(ev)+' Dubai', count:countdown(ev),
+      win:'Lands just after the US close. US hours that day are '+dbTime(open)+'–'+dbTime(close)+' Dubai, so you can act on it before the news.'};
+  }
+  if(a.session==='before_open'){
+    const ev=etMs(a.date,8,0), prev=etMs(prevTradingDate(a.date),16,0);
+    return {ev, when:dbDay(ev)+', about '+dbTime(ev)+' Dubai', count:countdown(ev),
+      win:'Lands before the US open ('+dbTime(open)+' Dubai). Last chance to position before it is the previous US close, '+dbDay(prev)+' '+dbTime(prev)+' Dubai.'};
+  }
+  if(a.session==='during'){
+    return {ev:open, when:dbDay(open)+' (during US hours, '+dbTime(open)+'–'+dbTime(close)+' Dubai)', count:countdown(open), win:''};
+  }
+  return null;
+}
+function etToDubaiHM(dateStr,hm){
+  const m=/^(\d{1,2}):(\d{2})$/.exec(hm||''); if(!m) return '';
+  const ms=etMs(dateStr,+m[1],+m[2]);
+  const nextDay=dbDateKey(ms)!==dateStr;
+  return dbTime(ms)+' Dubai'+(nextDay?' (next day)':'');
+}
+
 async function loadRadar(fresh,auto){
   const btn=document.getElementById('radarBtn'), out=document.getElementById('radarOut'); if(!btn||!out) return;
   if(auto){ out.textContent='Loading saved radar…'; } else { btn.disabled=true; btn.textContent='Running… (up to 60s)'; out.textContent=''; }
@@ -429,22 +481,26 @@ async function loadRadar(fresh,auto){
     const d=await res.json();
     if(auto&&(d.empty||(d.error&&!((d.movers&&d.movers.length)||(d.ahead&&d.ahead.length))))){ out.innerHTML='<div style="color:var(--t3);margin-top:6px;">No saved radar yet — click Run Radar.</div>'; return; }
     if(d.error&&!((d.movers&&d.movers.length)||(d.ahead&&d.ahead.length))){ out.textContent='Radar unavailable: '+d.error; btn.disabled=false; btn.textContent='Retry Radar'; return; }
-    const peers=a=>(a&&a.length)?'<div class="rd-peers">Peers: '+a.map(p=>`<span class="${p.inUniverse?'in':'out'}">${esc(p.ticker)}${p.inUniverse?' · in universe':''}</span>`).join('')+'</div>':'';
+    const peers=a=>(a&&a.length)?'<div class="rd-peers">Peers: '+a.map(p=>`<span class="${p.inUniverse?'in':'out'}" data-pt="${esc(p.ticker)}">${esc(p.ticker)}${p.inUniverse?' · in universe':''}</span>`).join('')+'</div>':'';
     const tag=v=>`<span class="rd-tag ${esc(v)}">${v==='opportunity'?'OPPORTUNITY':v==='threat'?'THREAT':'WATCH'}</span>`;
     const fmtD=s=>new Date(s+'T00:00:00Z').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
-    let h='<div class="rd-sec">Biggest recent movers</div>';
     const todayS=new Date().toISOString().slice(0,10);
     const mv=d.movers||[], ah=(d.ahead||[]).filter(a=>a.date>=todayS);
+    const timeLine=a=>{ const si=sessInfo(a); const ru=a.ticker?`<span id="ru-${esc(a.ticker)}-${esc(a.date)}"></span>`:''; if(!si&&!ru) return '';
+      return `<div class="pm-line">${si?'🕐 <b>'+esc(si.when)+'</b> · '+esc(si.count)+(si.win?'<br><span style="color:var(--t3);">'+esc(si.win)+'</span>':''):''}${ru?'<div>'+ru+'</div>':''}</div>`; };
+    let h='<div class="rd-sec">Coming up — in Dubai time (next 10 days)</div>';
+    h+=ah.length?ah.map(a=>`<div class="rd-item ${esc(a.view)}"><div class="rd-h">${esc(a.event)} <span style="font-weight:400;color:var(--t3);">${fmtD(a.date)}</span>${tag(a.view)}</div>
+      ${timeLine(a)}<div>${esc(a.why)}</div>
+      ${a.ifPositive?`<div><span style="color:var(--green);">▲ If good:</span> ${esc(a.ifPositive)}</div>`:''}${a.ifNegative?`<div><span style="color:var(--red);">▼ If bad:</span> ${esc(a.ifNegative)}</div>`:''}${pmLine(a.pm)}${fcLine(a.fc)}${peers(a.peers)}</div>`).join(''):'<div style="color:var(--t3);">No sector-moving events found.</div>';
+    h+='<div id="radarLag"></div>';
+    h+='<div class="rd-sec">Biggest recent movers <span style="font-weight:400;color:var(--t3);">— already happened; use for read-through, not as a signal to chase</span></div>';
     h+=mv.length?mv.map(m=>`<div class="rd-item ${esc(m.view)}"><div class="rd-h">${esc(m.ticker)} ${m.company?'· '+esc(m.company):''} ${m.movePct>=0?'+':''}${m.movePct}% <span style="font-weight:400;color:var(--t3);">${esc(m.when)}</span>${m.inUniverse?' <span class="rd-tag watch" style="color:var(--t1);">in universe</span>':' <span class="rd-tag watch" style="color:var(--t3);">outside universe</span>'}${tag(m.view)}</div>
       <div>${esc(m.reason)}${m.source?' <span style="color:var(--t3);">('+esc(m.source)+')</span>':''}</div>
       <div><b>Read-through${m.sector?' ('+esc(m.sector)+')':''}:</b> ${esc(m.readThrough)}</div>${pmLine(m.pm)}${peers(m.peers)}</div>`).join(''):'<div style="color:var(--t3);">No large movers found.</div>';
-    h+='<div class="rd-sec">Coming up (next 10 days)</div>';
-    h+=ah.length?ah.map(a=>`<div class="rd-item ${esc(a.view)}"><div class="rd-h">${esc(a.event)} <span style="font-weight:400;color:var(--t3);">${fmtD(a.date)}</span>${tag(a.view)}</div>
-      <div>${esc(a.why)}</div>
-      ${a.ifPositive?`<div><span style="color:var(--green);">▲ If good:</span> ${esc(a.ifPositive)}</div>`:''}${a.ifNegative?`<div><span style="color:var(--red);">▼ If bad:</span> ${esc(a.ifNegative)}</div>`:''}${pmLine(a.pm)}${fcLine(a.fc)}${peers(a.peers)}</div>`).join(''):'<div style="color:var(--t3);">No sector-moving events found.</div>';
     if(d.warning) h+='<div class="an-note" style="color:var(--amber);">'+esc(d.warning)+'</div>';
-    h+='<div class="an-note">Informational only — not part of the score or signal. Built from web sources by an AI summary; verify each item before acting. Ideas outside our universe have not been scored by our MR filters.'+(d.asOf?' As of '+esc(d.asOf)+'.':'')+(d.saved?' <b>Saved result — click Re-run Radar for fresh data.</b>':'')+' <a href="#" onclick="loadRadar(true);return false;" style="color:var(--or);">Refresh</a></div>';
+    h+='<div class="an-note">Informational only — not part of the score or signal. Built from web sources by an AI summary; verify each item before acting. Ideas outside our universe have not been scored by our MR filters.'+(d.asOf?' As of '+esc(d.asOf)+'.':'')+(d.saved?' <b>Saved result — click Re-run Radar for fresh data.</b>':'')+(d.usage?' Fresh runs: '+d.usage.today+' of '+d.usage.cap+' today, '+d.usage.month+' this month.':'')+' <a href="#" onclick="loadRadar(true);return false;" style="color:var(--or);">Refresh</a></div>';
     out.innerHTML=h;
+    loadRadarQuotes(mv,ah);
     // Flags on signal cards for in-universe stocks that appear in the radar
     document.querySelectorAll('[id^="rf-"]').forEach(e=>e.innerHTML='');
     const flags={};
@@ -467,6 +523,38 @@ async function loadRadar(fresh,auto){
   }catch(e){ out.textContent='Radar unavailable: '+e.message; btn.disabled=false; btn.textContent='Retry Radar'; }
 }
 
+// Live prices (no AI cost): fills peer reactions, run-up into events, and the "not yet moved" list
+async function loadRadarQuotes(mv,ah){
+  const lagEl=document.getElementById('radarLag');
+  try{
+    const list=[]; const add=t=>{ if(t&&!list.includes(t)) list.push(t); };
+    mv.forEach(m=>add(m.ticker)); mv.forEach(m=>(m.peers||[]).forEach(p=>add(p.ticker)));
+    ah.forEach(a=>add(a.ticker)); ah.forEach(a=>(a.peers||[]).forEach(p=>add(p.ticker)));
+    if(!list.length){ if(lagEl) lagEl.innerHTML=''; return; }
+    const res=await fetch(AS_URL+'?t='+T+'&action=us_mr_radar_quotes&tickers='+encodeURIComponent(list.slice(0,40).join(','))+'&v='+Date.now(),{redirect:'follow'});
+    const d=await res.json(); const Q=d.quotes||{};
+    if(!Object.values(Q).some(q=>q)){ if(lagEl) lagEl.innerHTML='<div class="an-note">Live prices are unavailable right now, so peer reactions are not shown.</div>'; return; }
+    const pcs=q=>`<b class="pc ${q.chg>0.2?'up':q.chg<-0.2?'dn':'flat'}">${q.chg>=0?'+':''}${q.chg.toFixed(1)}%${q.ext?' ext':''}</b>`;
+    document.querySelectorAll('#radarOut .rd-peers span[data-pt]').forEach(sp=>{ const q=Q[sp.dataset.pt]; if(q&&q.chg!=null&&!sp.dataset.done){ sp.insertAdjacentHTML('beforeend',' '+pcs(q)); sp.dataset.done='1'; } });
+    ah.forEach(a=>{ const q=a.ticker&&Q[a.ticker]; const el=a.ticker&&document.getElementById('ru-'+a.ticker+'-'+a.date); if(!q||!el||q.run5==null) return;
+      el.innerHTML='📈 Price into the event: <b class="pc '+(q.run5>0.2?'up':q.run5<-0.2?'dn':'flat')+'">'+(q.run5>=0?'+':'')+q.run5.toFixed(1)+'%</b> over the last 5 trading days'+(Math.abs(q.run5)>=5?' <span style="color:var(--t3);">— part of the move may already be priced in</span>':''); });
+    // Peers that have not reacted yet
+    const movedSet=new Set(mv.map(m=>m.ticker)); const best={};
+    mv.filter(m=>Math.abs(m.movePct)>=10).forEach(m=>{
+      const sg=m.movePct>0?1:-1, thr=Math.min(3,0.25*Math.abs(m.movePct));
+      (m.peers||[]).forEach(p=>{ if(movedSet.has(p.ticker)) return; const q=Q[p.ticker]; if(!q||q.chg==null) return;
+        if(sg*q.chg<thr){ const b=best[p.ticker]; if(!b||Math.abs(m.movePct)>Math.abs(b.m.movePct)) best[p.ticker]={p,q,m}; } });
+    });
+    const rows=Object.values(best).sort((a,b)=>(Number(b.p.inUniverse)-Number(a.p.inUniverse))||(Math.abs(b.m.movePct)-Math.abs(a.m.movePct))).slice(0,8);
+    if(!lagEl) return;
+    const rep=t=>{ const a=ah.find(x=>x.ticker===t); return a?' <b>Reports '+fmtD2(a.date)+'</b>'+(a.session==='after_close'?' after the close':a.session==='before_open'?' before the open':'')+'.':''; };
+    lagEl.innerHTML='<div class="rd-sec">👀 Peers that have not reacted yet <span style="font-weight:400;color:var(--t3);">— live prices incl. pre/after-hours; they may follow the leader or may not, so check why before acting</span></div>'+
+      (rows.length?rows.map(r=>`<div class="rd-item ${esc(r.m.view)}"><div class="rd-h">${esc(r.p.ticker)} ${pcs(r.q)} <span style="font-weight:400;color:var(--t3);">vs ${esc(r.m.ticker)} ${r.m.movePct>=0?'+':''}${r.m.movePct}%</span>${r.p.inUniverse?' <span class="rd-tag watch" style="color:var(--t1);">in universe</span>':' <span class="rd-tag watch" style="color:var(--t3);">outside universe</span>'}</div>
+        <div>${r.m.movePct>0?'Same group as a strong mover but little reaction so far':'Same group as a weak mover but little reaction so far'} (${esc(r.m.sector||'')}).${rep(r.p.ticker)}</div></div>`).join(''):'<div style="color:var(--t3);">No lagging peers found: peers of the big movers have already reacted, or no peer prices were available.</div>');
+  }catch(e){ if(lagEl) lagEl.innerHTML='<div class="an-note">Live prices unavailable: '+esc(e.message)+'</div>'; }
+}
+const fmtD2=s=>new Date(s+'T00:00:00Z').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
+
 // Upcoming US macro events (FOMC, CPI, jobs, PCE…) — informational only, cached 24h on the server
 async function loadMacroEvents(){
   const el=document.getElementById('macroStrip'); if(!el) return;
@@ -483,7 +571,7 @@ async function loadMacroEvents(){
       const days=Math.round((new Date(x.date+'T00:00:00Z').getTime()-t0)/86400000);
       const when=days<=0?'today':days===1?'tomorrow':'in '+days+' days';
       const nums=[x.prior!=null&&x.prior!==''?'prior '+esc(String(x.prior)):'',x.forecast!=null&&x.forecast!==''?'forecast '+esc(String(x.forecast)):''].filter(Boolean).join(' · ');
-      return `<button type="button" class="mev${x.importance==='high'?' hi':''}${days<=3?' soon':''}" data-i="${i}" onclick="showMev(${i})"><b>${esc(x.event)}</b>${x.pm?' 🎯':''}<br>${fmtD(x.date)}${x.time?' '+esc(x.time)+' ET':''} · ${when}${nums?'<br>'+nums:''}</button>`;
+      return `<button type="button" class="mev${x.importance==='high'?' hi':''}${days<=3?' soon':''}" data-i="${i}" onclick="showMev(${i})"><b>${esc(x.event)}</b>${x.pm?' 🎯':''}<br>${fmtD(x.date)}${x.time?' '+esc(x.time)+' ET'+(etToDubaiHM(x.date,x.time)?' · '+etToDubaiHM(x.date,x.time):''):''} · ${when}${nums?'<br>'+nums:''}</button>`;
     }).join('')+'</div><div id="mevDetail"></div><div class="an-note">Informational only — not part of the score. 🎯 = a prediction-market line was found; figures come from web pages and can lag, so check the venue. Dates from web sources; confirm on the Fed, BLS and BEA calendars. Highlighted border = high-impact event; shaded = within 3 days. Scenario reactions are historical tendencies and market-implied odds, not predictions.</div></div>';
     const first=evs.findIndex(x=>x.importance==='high'&&(x.scenarios||[]).length);
     if(first>=0) showMev(first);
