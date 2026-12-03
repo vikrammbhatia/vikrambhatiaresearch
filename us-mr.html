@@ -73,7 +73,7 @@ body{background:#1c2333;color:var(--t1);font-family:'Inter','Segoe UI',sans-seri
 .ctx-box{font-size:11px;background:var(--bg4);border:1px solid var(--b1);border-radius:6px;padding:8px 10px;margin-top:6px;color:var(--t2);line-height:1.5;}
 .ctx-box ul{margin:2px 0 4px 16px;padding:0;}
 .ctx-grid{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;margin:4px 0 6px;}
-.mh.tgl{cursor:pointer;user-select:none;margin-bottom:0;} .mh.tgl:hover{color:var(--or);} .mh.tgl .car{display:inline-block;width:14px;color:var(--or);} .strip-body{margin-top:8px;} .strip-body.closed{display:none;}
+.mh.tgl{cursor:pointer;user-select:none;margin-bottom:0;} .mh.tgl:hover{color:var(--or);} .mh.tgl .car{display:inline-block;width:14px;color:var(--or);} .pm-line{margin-top:4px;color:var(--t2);} .pm-line b{color:var(--or);} .strip-body{margin-top:8px;} .strip-body.closed{display:none;}
 .radar-btn{background:var(--bg3);border:1px solid #4a5878;color:var(--t1);border-radius:6px;padding:7px 12px;font-size:11px;font-weight:600;cursor:pointer;}
 .radar-btn:hover{border-color:var(--or);} .radar-btn:disabled{opacity:.6;cursor:wait;}
 .rd-sec{font-weight:700;color:var(--t1);margin:10px 0 4px;}
@@ -400,6 +400,11 @@ function renderScanResults(d){
   loadRadar(false,true);
 }
 
+function pmLine(pm){
+  if(!pm||!pm.text) return '';
+  return '<div class="pm-line">🎯 <b>Prediction market'+(pm.venue?' ('+esc(pm.venue)+')':'')+':</b> '+esc(pm.text)+(pm.asOf?' <span style="color:var(--t3);">· '+esc(pm.asOf)+'</span>':'')+'</div>';
+}
+
 function togStrip(h){
   const b=h.nextElementSibling; if(!b) return;
   const closed=b.classList.toggle('closed');
@@ -423,11 +428,11 @@ async function loadRadar(fresh,auto){
     const mv=d.movers||[], ah=(d.ahead||[]).filter(a=>a.date>=todayS);
     h+=mv.length?mv.map(m=>`<div class="rd-item ${esc(m.view)}"><div class="rd-h">${esc(m.ticker)} ${m.company?'· '+esc(m.company):''} ${m.movePct>=0?'+':''}${m.movePct}% <span style="font-weight:400;color:var(--t3);">${esc(m.when)}</span>${m.inUniverse?' <span class="rd-tag watch" style="color:var(--t1);">in universe</span>':' <span class="rd-tag watch" style="color:var(--t3);">outside universe</span>'}${tag(m.view)}</div>
       <div>${esc(m.reason)}${m.source?' <span style="color:var(--t3);">('+esc(m.source)+')</span>':''}</div>
-      <div><b>Read-through${m.sector?' ('+esc(m.sector)+')':''}:</b> ${esc(m.readThrough)}</div>${peers(m.peers)}</div>`).join(''):'<div style="color:var(--t3);">No large movers found.</div>';
+      <div><b>Read-through${m.sector?' ('+esc(m.sector)+')':''}:</b> ${esc(m.readThrough)}</div>${pmLine(m.pm)}${peers(m.peers)}</div>`).join(''):'<div style="color:var(--t3);">No large movers found.</div>';
     h+='<div class="rd-sec">Coming up (next 10 days)</div>';
     h+=ah.length?ah.map(a=>`<div class="rd-item ${esc(a.view)}"><div class="rd-h">${esc(a.event)} <span style="font-weight:400;color:var(--t3);">${fmtD(a.date)}</span>${tag(a.view)}</div>
       <div>${esc(a.why)}</div>
-      ${a.ifPositive?`<div><span style="color:var(--green);">▲ If good:</span> ${esc(a.ifPositive)}</div>`:''}${a.ifNegative?`<div><span style="color:var(--red);">▼ If bad:</span> ${esc(a.ifNegative)}</div>`:''}${peers(a.peers)}</div>`).join(''):'<div style="color:var(--t3);">No sector-moving events found.</div>';
+      ${a.ifPositive?`<div><span style="color:var(--green);">▲ If good:</span> ${esc(a.ifPositive)}</div>`:''}${a.ifNegative?`<div><span style="color:var(--red);">▼ If bad:</span> ${esc(a.ifNegative)}</div>`:''}${pmLine(a.pm)}${peers(a.peers)}</div>`).join(''):'<div style="color:var(--t3);">No sector-moving events found.</div>';
     h+='<div class="an-note">Informational only — not part of the score or signal. Built from web sources by an AI summary; verify each item before acting. Ideas outside our universe have not been scored by our MR filters.'+(d.asOf?' As of '+esc(d.asOf)+'.':'')+(d.saved?' <b>Saved result — click Re-run Radar for fresh data.</b>':'')+' <a href="#" onclick="loadRadar(true);return false;" style="color:var(--or);">Refresh</a></div>';
     out.innerHTML=h;
     // Flags on signal cards for in-universe stocks that appear in the radar
@@ -468,8 +473,8 @@ async function loadMacroEvents(){
       const days=Math.round((new Date(x.date+'T00:00:00Z').getTime()-t0)/86400000);
       const when=days<=0?'today':days===1?'tomorrow':'in '+days+' days';
       const nums=[x.prior!=null&&x.prior!==''?'prior '+esc(String(x.prior)):'',x.forecast!=null&&x.forecast!==''?'forecast '+esc(String(x.forecast)):''].filter(Boolean).join(' · ');
-      return `<button type="button" class="mev${x.importance==='high'?' hi':''}${days<=3?' soon':''}" data-i="${i}" onclick="showMev(${i})"><b>${esc(x.event)}</b><br>${fmtD(x.date)}${x.time?' '+esc(x.time)+' ET':''} · ${when}${nums?'<br>'+nums:''}</button>`;
-    }).join('')+'</div><div id="mevDetail"></div><div class="an-note">Informational only — not part of the score. Dates from web sources; confirm on the Fed, BLS and BEA calendars. Highlighted border = high-impact event; shaded = within 3 days. Scenario reactions are historical tendencies and market-implied odds, not predictions.</div></div>';
+      return `<button type="button" class="mev${x.importance==='high'?' hi':''}${days<=3?' soon':''}" data-i="${i}" onclick="showMev(${i})"><b>${esc(x.event)}</b>${x.pm?' 🎯':''}<br>${fmtD(x.date)}${x.time?' '+esc(x.time)+' ET':''} · ${when}${nums?'<br>'+nums:''}</button>`;
+    }).join('')+'</div><div id="mevDetail"></div><div class="an-note">Informational only — not part of the score. 🎯 = a prediction-market line was found; figures come from web pages and can lag, so check the venue. Dates from web sources; confirm on the Fed, BLS and BEA calendars. Highlighted border = high-impact event; shaded = within 3 days. Scenario reactions are historical tendencies and market-implied odds, not predictions.</div></div>';
     const first=evs.findIndex(x=>x.importance==='high'&&(x.scenarios||[]).length);
     if(first>=0) showMev(first);
   }catch(e){ el.textContent='Upcoming events unavailable: '+e.message; }
@@ -482,7 +487,7 @@ function showMev(i){
   if(!sc.length&&!x.expectation){ box.innerHTML='<div class="mev-detail">No scenario detail found for this event.</div>'; return; }
   const toneTxt={positive:'typically positive for stocks',negative:'typically negative for stocks',neutral:'typically little change',mixed:'mixed / depends on details'};
   box.innerHTML='<div class="mev-detail"><b style="color:var(--t1);">'+esc(x.event)+'</b>'+
-    (x.expectation?'<div class="exp"><b>Market &amp; analyst expectation:</b> '+esc(x.expectation)+'</div>':'')+
+    (x.expectation?'<div class="exp"><b>Market &amp; analyst expectation:</b> '+esc(x.expectation)+'</div>':'')+pmLine(x.pm)+
     sc.map(c=>`<div class="scn"><span class="dot ${c.tone}"></span><div><b>${esc(c.label)}</b>${c.odds!==null&&c.odds!==undefined?` <span class="odds">· ${c.odds}% priced in</span>`:''}<span class="tone ${c.tone}">${toneTxt[c.tone]||''}</span><br>${esc(c.reaction)}</div></div>`).join('')+'</div>';
 }
 
